@@ -1,0 +1,816 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  MapPin, 
+  Utensils, 
+  Train, 
+  Plane, 
+  BedDouble, 
+  Phone, 
+  Wallet, 
+  ChevronRight, 
+  CloudSun, 
+  Sun, 
+  CloudRain, 
+  Info,
+  CalendarDays,
+  Camera,
+  ShoppingBag,
+  Trash2,
+  Plus,
+  CheckSquare,
+  Home,
+  Zap,
+  Star,
+  Shirt,
+  Sparkles,
+  Gift,
+  Loader,
+  Share,
+  MoreVertical,
+  Download
+} from 'lucide-react';
+
+// --- Firebase Imports ---
+import { initializeApp } from "firebase/app";
+import { 
+  getAuth, 
+  signInAnonymously, 
+  onAuthStateChanged,
+  signInWithCustomToken
+} from "firebase/auth";
+import { 
+  getFirestore, 
+  collection, 
+  addDoc, 
+  deleteDoc, 
+  doc, 
+  onSnapshot, 
+  query 
+} from "firebase/firestore";
+
+// --- Firebase Initialization ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+// --- Data Structure ---
+
+const FLIGHT_INFO = {
+  outbound: {
+    date: "2026/2/19 (四)",
+    flight: "BR102 (長榮航空)",
+    dep: "16:25 桃園 T2",
+    arr: "19:55 福岡 T1",
+    duration: "2h 30m"
+  },
+  inbound: {
+    date: "2026/2/24 (二)",
+    flight: "BR105 (長榮航空)",
+    dep: "12:15 福岡 T1",
+    arr: "13:50 桃園 T2",
+    duration: "2h 35m"
+  }
+};
+
+const HOTEL_INFO = {
+  name: "Cross Life Hakata Yanagibashi",
+  jpName: "クロスライフ博多柳橋",
+  address: "福岡市中央区春吉3-12-1",
+  access: "地鐵七隈線「渡邊通站」步行3分 / 公車「柳橋」站直達",
+  checkIn: "15:00",
+  checkOut: "11:00"
+};
+
+const SHOPPING_ITEMS = [
+  {
+    category: "3COINS 質感生活雜貨 (New!)",
+    items: [
+      { name: "3COINS 旋轉藥盒", shop: "3COINS", day: "2/5", checked: false, note: "按鈕旋轉取藥，分裝一週份量超方便" },
+      { name: "3COINS 行李固定帶", shop: "3COINS", day: "2/5", checked: false, note: "各種行李袋都能固定，解放雙手" },
+      { name: "3COINS 迷你相機", shop: "3COINS", day: "2/5", checked: false, note: "掛在包包當飾品，真的能拍照錄影" },
+      { name: "3COINS 小腿按摩器", shop: "3COINS", day: "2/5", checked: false, note: "猩猩之握平替版，舒緩逛街腿痠" },
+      { name: "3COINS 三合一洗刷具桶", shop: "3COINS", day: "2/5", checked: false, note: "洗刷、晾乾、收納一次搞定" },
+      { name: "and us 光療筆形指甲油", shop: "3COINS", day: "2/5", checked: false, note: "不用去美甲店，在家輕鬆做光療" },
+      { name: "3COINS 神奇懶人衣架", shop: "3COINS", day: "2/5", checked: false, note: "一按即收，不撐壞領口，必買！" }
+    ]
+  },
+  {
+    category: "Kevin老師推薦 & 熱門彩妝",
+    items: [
+      { name: "Cezanne 濾鏡提亮粉餅", shop: "藥妝店/Loft", day: "2", checked: false, note: "加強妝前保濕，打造透明感" },
+      { name: "Cezanne 校色遮瑕膏 (藍色)", shop: "藥妝店", day: "2", checked: false, note: "針對蠟黃暗沉，提亮效果好" },
+      { name: "Cezanne 精緻小顏修容餅", shop: "藥妝店", day: "2", checked: false, note: "01暖色/02冷色，自然陰影" },
+      { name: "minum 眼線膠筆", shop: "藥妝店", day: "2", checked: false, note: "滑順好畫，Kevin老師推薦" },
+      { name: "SERUMYU 護手凝露", shop: "藥妝店", day: "2", checked: false, note: "質地乾爽不黏膩，保濕力強" },
+      { name: "LuLuLun Hydra-AZ 面膜", shop: "藥妝店/唐吉", day: "2/5", checked: false, note: "杜鵑花酸成分，針對粉刺粗糙" },
+      { name: "Biore 防曬水珠噴霧", shop: "藥妝店", day: 2, checked: false, note: "藍瓶，SPF50+，清爽好補噴" }
+    ]
+  },
+  {
+    category: "時尚與話題玩具",
+    items: [
+      { name: "Lego 迷你人偶工廠", shop: "LaLaport", day: "2", checked: false, note: "自製獨一無二的樂高人偶" },
+      { name: "GU 錐形褲 (Barrel Leg)", shop: "GU (天神/運河城)", day: "2/5", checked: false, note: "爆紅神褲，修飾腿型 (NT$590起)" },
+      { name: "Ball & Chain 刺繡環保袋", shop: "大丸百貨/天神", day: "2", checked: false, note: "現在日本超紅，刺繡精緻耐用" },
+      { name: "擬真音效玩具 (AED/平交道)", shop: "書店/超市/扭蛋", day: "1-6", checked: false, note: "幼兒園雜誌附錄或盒玩，按了有聲音" },
+      { name: "IC卡造型 嗶嗶玩具", shop: "7-11/扭蛋店", day: "1-6", checked: false, note: "鐵道迷必收，按下去會有聲音" }
+    ]
+  },
+  {
+    category: "超市/主婦料理神器",
+    items: [
+      { name: "Horinishi 萬能香料 (ほりにし)", shop: "超市/唐吉/戶外店", day: "1/5", checked: false, note: "日本露營界神物，撒在肉上超好吃" },
+      { name: "東丸 牡蠣醬油 (牡蠣だし)", shop: "超市 (Sunny)", day: "1", checked: false, note: "煮湯炒菜萬用，味道鮮美" },
+      { name: "茅乃舍 高湯包", shop: "大丸百貨/博多站", day: "2", checked: false, note: "火鍋湯底神器，必買高湯粉" },
+      { name: "桃屋 刻碎生薑 (油漬)", shop: "Sunny超市", day: "1", checked: false, note: "萬能調味料，拌飯拌麵超好吃" },
+      { name: "Mintia 薄荷糖", shop: "超商/藥妝", day: "1-6", checked: false, note: "價格便宜，口味多，提神好物" },
+      { name: "日清海鮮杯麵", shop: "超市/超商", day: "1-6", checked: false, note: "料多實在，宵夜首選" },
+      { name: "辻利 抹茶牛奶粉", shop: "超市/唐吉訶德", day: "1/5", checked: false, note: "京都宇治總本家，濃厚兩倍抹茶" },
+      { name: "日東紅茶 皇家奶茶", shop: "超市/唐吉訶德", day: "1/5", checked: false, note: "經典藍白包裝，香濃好喝" },
+      { name: "森永 牛奶可可粉", shop: "超市/唐吉訶德", day: "1/5", checked: false, note: "90週年經典款，味道香醇" }
+    ]
+  },
+  {
+    category: "無印良品 (Muji) 神物",
+    items: [
+      { name: "去污紙巾 (水垢專用)", shop: "天神大名/運河城", day: "2/5", checked: false, note: "廚房浴室神器，像擦紙巾一樣方便" },
+      { name: "發酵導入美容液", shop: "天神大名/運河城", day: "2/5", checked: false, note: "2024銷量冠軍，化妝水前使用" },
+      { name: "無需用水洗髮紙巾", shop: "天神大名/運河城", day: "2/5", checked: false, note: "懶人必備，去除頭皮油味" },
+      { name: "涼感身體噴霧", shop: "天神大名/運河城", day: "2/5", checked: false, note: "夏天必備，噴完超涼爽" },
+      { name: "保特瓶保冷杯套", shop: "天神大名/運河城", day: "2/5", checked: false, note: "直接放入保特瓶，維持冰涼" },
+      { name: "免水洗鞋用泡沫清潔劑", shop: "天神大名/運河城", day: "2/5", checked: false, note: "泡沫慕斯狀，免水洗" }
+    ]
+  },
+  {
+    category: "藥妝/保健/生活",
+    items: [
+      { name: "VAPE 防蚊噴霧", shop: "藥妝店/唐吉", day: "2", checked: false, note: "金色款3倍效力，夏日必備" },
+      { name: "利尻昆布 白髮染髮劑", shop: "藥妝店", day: 2, checked: false, note: "黑色款，天然無添加，長輩適用" },
+      { name: "森永 大人的牛奶生活", shop: "藥妝店", day: 2, checked: false, note: "成人奶粉，含乳鐵蛋白與雙歧桿菌" },
+      { name: "Quality 1st 面膜", shop: "大國藥妝 (天神)", day: 2, checked: false, note: "Derma Laser系列，針對毛孔/美白" },
+      { name: "Nature Conc 足部修護", shop: "大國藥妝", day: 2, checked: false, note: "尿素成分，專治腳後跟龜裂" },
+      { name: "休足時間 (凸點貼片)", shop: "唐吉訶德", day: "2/5", checked: false, note: "逛街腿痠必貼，這款有刺激凸點" },
+      { name: "明治 漱口水", shop: "藥妝店", day: 2, checked: false, note: "殺菌消毒，預防感冒" },
+      { name: "膠原蛋白 (蜜露珂娜/Fancl)", shop: "藥妝店", day: 2, checked: false, note: "粉色/紅色包裝，補充肌膚彈力" }
+    ]
+  },
+  {
+    category: "家電與生活雜貨",
+    items: [
+      { name: "Panasonic VITALIFT 美顏器", shop: "Bic Camera", day: "2", checked: false, note: "EH-SR86，高階抗老，記得加購專用凝膠" },
+      { name: "大猩猩的握力 (腿部按摩)", shop: "Bic Camera/唐吉", day: "2/5", checked: false, note: "超強氣壓按摩小腿，緩解疲勞" },
+      { name: "Recolte 無線萬用調理機", shop: "Bic Camera", day: 2, checked: false, note: "切碎/磨泥/打發，備料神器" }
+    ]
+  },
+  {
+    category: "必買伴手禮 (最後衝刺)",
+    items: [
+      { name: "博多通饅頭", shop: "博多站/機場", day: 6, checked: false, note: "福岡第一名產，奶香濃郁" },
+      { name: "明貝 (Menbei)", shop: "博多站/機場", day: 2, checked: false, note: "明太子仙貝，推薦美乃滋口味" },
+      { name: "努努雞", shop: "博多站 Ming", day: 4, checked: false, note: "冰著吃的炸雞，宵夜首選" },
+      { name: "福砂屋長崎蛋糕", shop: "機場免稅店", day: 6, checked: false, note: "底部砂糖顆粒是靈魂" }
+    ]
+  }
+];
+
+const ITINERARY = [
+  {
+    day: 1,
+    date: "2/19 (四)",
+    title: "抵達福岡・初見博多",
+    weather: "cloudy",
+    temp: "8°C / 14°C",
+    events: [
+      { time: "16:25", title: "桃園起飛", type: "flight", desc: "搭乘 BR102 前往福岡", location: "桃園機場第二航廈" },
+      { time: "19:55", title: "抵達福岡機場", type: "flight", desc: "入境手續、領行李", location: "福岡機場國際線航廈" },
+      { time: "20:30", title: "前往市區", type: "transport", desc: "搭接駁巴士至國內線 → 轉地鐵機場線至博多 → 轉七隈線至渡邊通", highlight: "轉乘注意" },
+      { time: "22:00", title: "飯店 Check-in", type: "hotel", desc: "Cross Life Hakata Yanagibashi", location: "Cross Life Hakata Yanagibashi" },
+      { time: "22:30", title: "宵夜補給", type: "food", desc: "Sunny 超市與周邊探索", location: "Sunny Haruyoshi", tags: ["甘王草莓", "高千穗咖啡牛奶", "桃屋生薑", "牡蠣醬油"] },
+      { time: "23:30", title: "就寢休息", type: "home", desc: "已在飯店，整理行李早點休息", highlight: "養精蓄銳" }
+    ]
+  },
+  {
+    day: 2,
+    date: "2/20 (五)",
+    title: "鋼彈巡禮與天神購物",
+    weather: "sunny",
+    temp: "9°C / 16°C",
+    events: [
+      { time: "08:30", title: "前往 LaLaport", type: "transport", desc: "柳橋站搭公車至博多站 → 轉 44/45 號巴士至 LaLaport", location: "博多バスターミナル" },
+      { time: "10:00", title: "LaLaport 福岡", type: "sight", desc: "觀看 1:1 Nu鋼彈立像變身秀", location: "LaLaport Fukuoka", tags: ["必看變身秀", "GODIVA可麗餅", "Lego人偶工廠"] },
+      { time: "12:00", title: "午餐時光", type: "food", desc: "3F 美食街", location: "LaLaport Fukuoka", tags: ["金子半之助", "久留米拉麵", "宍道湖蛤蠣拉麵"] },
+      { time: "13:00", title: "前往天神", type: "transport", desc: "搭巴士往天神方向，於「天神大丸前」下車" },
+      { time: "13:40", title: "天神購物攻略", type: "shop", desc: "3COINS、GU、無印良品大名旗艦店、藥妝店", location: "天神地下街", tags: ["3COINS好物", "GU神褲", "Cezanne彩妝", "Ball&Chain包"] },
+      { time: "17:30", title: "晚餐：柳橋連合市場", type: "food", desc: "飯店周邊海鮮餐廳或居酒屋", location: "柳橋連合市場", tags: ["海鮮丼", "炸魚板", "古賀鮮魚店"] },
+      { time: "19:30", title: "返回飯店", type: "home", desc: "步行約 3-5 分鐘即可抵達飯店", location: "Cross Life Hakata Yanagibashi", highlight: "步行可達" }
+    ]
+  },
+  {
+    day: 3,
+    date: "2/21 (六)",
+    title: "水鄉柳川與太宰府",
+    weather: "cloudy",
+    temp: "7°C / 13°C",
+    events: [
+      { time: "09:00", title: "前往柳川", type: "transport", desc: "西鐵天神站搭乘「特急」列車 (約50分)", location: "西鉄福岡（天神）駅", tags: ["使用套票"] },
+      { time: "10:00", title: "柳川遊船", type: "sight", desc: "70分鐘遊船體驗，欣賞水鄉風光", location: "柳川観光開発 松月乗船場", tags: ["遊船斗笠", "鰻魚骨仙貝"] },
+      { time: "11:30", title: "午餐：鰻魚飯", type: "food", desc: "推薦：本吉屋或若松屋", location: "若松屋", tags: ["蒸籠鰻魚飯", "鰻魚玉子燒", "烤鰻魚肝"] },
+      { time: "13:00", title: "前往太宰府", type: "transport", desc: "柳川 → 二日市換車 → 太宰府", highlight: "需換車" },
+      { time: "13:50", title: "太宰府天滿宮", type: "sight", desc: "參拜天滿宮、表參道散策", location: "太宰府天満宮", tags: ["梅枝餅(傘之家)", "福太郎明太烤飯糰", "隈研吾星巴克"] },
+      { time: "18:30", title: "晚餐：鐵鍋煎餃", type: "food", desc: "博多祇園鉄なべ", location: "博多祇園鉄なべ", tags: ["鐵鍋餃子", "手羽先(雞翅)", "馬鈴薯沙拉"] },
+      { time: "20:30", title: "返回飯店", type: "home", desc: "在「祇園町」搭公車直達「柳橋」(約15分) 或 地鐵轉乘至「渡邊通」", highlight: "公車直達最快" }
+    ]
+  },
+  {
+    day: 4,
+    date: "2/22 (日)",
+    title: "由布院溫泉森之呼吸",
+    weather: "sunny",
+    temp: "5°C / 12°C",
+    events: [
+      { time: "07:43", title: "出發：由布號", type: "transport", desc: "博多站發車 (由布號 1號)", location: "博多駅", highlight: "早起注意" },
+      { time: "10:02", title: "抵達由布院", type: "sight", desc: "湯之坪街道散策", location: "由布院駅" },
+      { time: "12:30", title: "午餐 & 甜點", type: "food", desc: "推薦：釜飯心、豐後牛可樂餅", location: "由布まぶし 心 金鱗湖本店", tags: ["豐後牛釜飯", "B-Speak蛋糕捲", "Milch起司布丁", "史努比茶屋"] },
+      { time: "14:00", title: "金鱗湖", type: "sight", desc: "環湖散步，湖畔咖啡廳休息", location: "金鱗湖" },
+      { time: "17:17", title: "回程：由布院之森", type: "transport", desc: "搭乘觀光列車 (由布院之森 6號)", location: "由布院駅", tags: ["17:40前領便當", "大豆冰淇淋"] },
+      { time: "19:50", title: "晚餐：Shin Shin", type: "food", desc: "博多站內麵街", location: "博多らーめん Shin-Shin KITTE博多店", tags: ["博多拉麵", "半炒飯", "一口餃子"] },
+      { time: "21:30", title: "返回飯店", type: "home", desc: "地鐵七隈線：博多站 → 渡邊通站 (僅2站，約5分鐘)", highlight: "地鐵最穩" }
+    ]
+  },
+  {
+    day: 5,
+    date: "2/23 (一)",
+    title: "職人水炊鍋與運河城",
+    weather: "rain",
+    temp: "8°C / 11°C",
+    events: [
+      { time: "09:30", title: "Full Full 麵包", type: "food", desc: "購買招牌麵包當早午餐", location: "Full Full Hakata", tags: ["明太法國麵包", "栗子蒙布朗", "豬排三明治"] },
+      { time: "11:10", title: "大濠公園", type: "sight", desc: "湖畔散步", location: "大濠公園" },
+      { time: "12:30", title: "午餐：博多水炊鍋 橙", type: "food", desc: "預約制名店，請務必準時", location: "博多水炊き 橙", tags: ["水炊雞肉鍋", "雜炊粥", "唐揚炸雞"], highlight: "切勿遲到" },
+      { time: "15:10", title: "櫛田神社", type: "sight", desc: "參觀巨型山笠、川端通商店街", location: "櫛田神社" },
+      { time: "16:30", title: "博多運河城 & 補貨", type: "shop", desc: "3COINS、GU、無印良品、唐吉訶德(中洲)", location: "キャナルシティ博多", tags: ["3COINS補貨", "辻利抹茶", "日東紅茶", "音效玩具"] },
+      { time: "19:00", title: "晚餐：一蘭拉麵", type: "food", desc: "運河城店 (限定方盒子碗)", location: "一蘭 キャナルシティ博多店", tags: ["限定方碗", "抹茶杏仁豆腐", "半熟蛋"] },
+      { time: "20:30", title: "返回飯店", type: "home", desc: "步行約 12 分鐘 或 搭公車至柳橋 (約5-8分)", highlight: "散步消化" }
+    ]
+  },
+  {
+    day: 6,
+    date: "2/24 (二)",
+    title: "溫馨返程",
+    weather: "cloudy",
+    temp: "9°C / 15°C",
+    events: [
+      { time: "08:30", title: "前往機場", type: "transport", desc: "地鐵至福岡機場站 → 接駁車至國際線", location: "福岡空港" },
+      { time: "10:15", title: "機場報到", type: "flight", desc: "長榮航空櫃台", highlight: "預留時間" },
+      { time: "10:30", title: "免稅店衝刺", type: "shop", desc: "最後採買機會", tags: ["福砂屋長崎蛋糕", "明太子", "博多通饅頭", "Royce巧克力"] },
+      { time: "12:15", title: "起飛返台", type: "flight", desc: "BR105 飛往桃園", location: "福岡空港 国際線ターミナル" }
+    ]
+  }
+];
+
+// --- Components ---
+
+const WeatherIcon = ({ type }) => {
+  if (type === 'sunny') return <Sun className="w-8 h-8 text-orange-400" />;
+  if (type === 'rain') return <CloudRain className="w-8 h-8 text-blue-400" />;
+  return <CloudSun className="w-8 h-8 text-stone-400" />;
+};
+
+const Tag = ({ text, type = 'default' }) => {
+  const styles = {
+    default: "bg-stone-100 text-stone-600",
+    alert: "bg-red-50 text-red-600 font-medium",
+    food: "bg-orange-50 text-orange-600",
+    shop: "bg-blue-50 text-blue-600"
+  };
+  
+  let styleClass = styles.default;
+  if (text.includes("預約") || text.includes("注意") || text.includes("領取") || text.includes("遲到")) styleClass = styles.alert;
+  if (text.includes("必吃") || text.includes("美食") || text.includes("拉麵") || text.includes("草莓") || text.includes("鍋") || text.includes("醬油")) styleClass = styles.food;
+  if (text.includes("必買") || text.includes("限定") || text.includes("麵包") || text.includes("無印") || text.includes("神物") || text.includes("刺繡") || text.includes("褲") || text.includes("彩妝") || text.includes("3COINS")) styleClass = styles.shop;
+
+  return (
+    <span className={`text-xs px-2 py-1 rounded-md ${styleClass} mr-2 mb-1 inline-block`}>
+      {text}
+    </span>
+  );
+};
+
+const EventCard = ({ event }) => {
+  const getIcon = (type) => {
+    switch(type) {
+      case 'flight': return <Plane className="w-5 h-5" />;
+      case 'food': return <Utensils className="w-5 h-5" />;
+      case 'transport': return <Train className="w-5 h-5" />;
+      case 'hotel': return <BedDouble className="w-5 h-5" />;
+      case 'shop': return <ShoppingBag className="w-5 h-5" />;
+      case 'sight': return <Camera className="w-5 h-5" />;
+      case 'home': return <Home className="w-5 h-5" />;
+      default: return <MapPin className="w-5 h-5" />;
+    }
+  };
+
+  const getTypeColor = (type) => {
+    switch(type) {
+      case 'food': return 'text-orange-500 bg-orange-50';
+      case 'transport': return 'text-blue-500 bg-blue-50';
+      case 'flight': return 'text-indigo-500 bg-indigo-50';
+      case 'shop': return 'text-pink-500 bg-pink-50';
+      case 'sight': return 'text-green-600 bg-green-50';
+      case 'home': return 'text-indigo-600 bg-indigo-50 border-indigo-100';
+      default: return 'text-stone-500 bg-stone-100';
+    }
+  };
+
+  const handleNav = (loc) => {
+    const query = encodeURIComponent(loc);
+    window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank');
+  };
+
+  // Special styling for "Home" events
+  const isHome = event.type === 'home';
+  const cardStyle = isHome 
+    ? "bg-stone-800 text-white shadow-md border-stone-800" 
+    : "bg-white text-stone-800 shadow-sm border-stone-100";
+  
+  const textStyle = isHome ? "text-stone-300" : "text-stone-600";
+  const titleStyle = isHome ? "text-white" : "text-stone-800";
+
+  return (
+    <div className="flex gap-4 mb-6 relative">
+      {/* Timeline Line */}
+      <div className="absolute left-[19px] top-8 bottom-[-24px] w-0.5 bg-stone-200 last:hidden"></div>
+      
+      {/* Icon */}
+      <div className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${getTypeColor(event.type)}`}>
+        {getIcon(event.type)}
+      </div>
+
+      {/* Content Card */}
+      <div className={`flex-1 p-4 rounded-xl border ${cardStyle}`}>
+        <div className="flex justify-between items-start mb-1">
+          <span className={`font-mono text-sm font-medium ${isHome ? 'text-stone-400' : 'text-stone-400'}`}>{event.time}</span>
+          {event.location && (
+            <button 
+              onClick={() => handleNav(event.location)}
+              className={`text-xs flex items-center gap-1 px-2 py-1 rounded-full transition-colors ${isHome ? 'bg-stone-700 text-white hover:bg-stone-600' : 'text-blue-500 bg-blue-50 hover:bg-blue-100'}`}
+            >
+              <MapPin className="w-3 h-3" /> 導航
+            </button>
+          )}
+        </div>
+        
+        <h3 className={`font-bold text-lg mb-1 ${titleStyle}`}>{event.title}</h3>
+        <p className={`text-sm leading-relaxed mb-3 ${textStyle}`}>{event.desc}</p>
+        
+        <div className="flex flex-wrap">
+          {event.highlight && <Tag text={event.highlight} />}
+          {event.tags && event.tags.map((tag, i) => <Tag key={i} text={tag} />)}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const BudgetTracker = ({ user }) => {
+  const [expenses, setExpenses] = useState([]);
+  const [newItem, setNewItem] = useState("");
+  const [newCost, setNewCost] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  // Load expenses from Firestore based on user ID
+  useEffect(() => {
+    if (!user) {
+      setExpenses([]); 
+      setLoading(false);
+      return;
+    }
+
+    const q = query(collection(db, 'artifacts', appId, 'users', user.uid, 'expenses'));
+    
+    // Using onSnapshot for real-time updates
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const loadedExpenses = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      
+      // Sort in JS because we can't use orderBy in Firestore query without index creation
+      loadedExpenses.sort((a, b) => b.createdAt - a.createdAt);
+      
+      setExpenses(loadedExpenses);
+      setLoading(false);
+    }, (error) => {
+      console.error("Error fetching expenses:", error);
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  const addExpense = async () => {
+    if (!newItem || !newCost || !user) return;
+    
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'expenses'), {
+        item: newItem,
+        cost: parseInt(newCost),
+        category: "其他",
+        createdAt: Date.now()
+      });
+      setNewItem("");
+      setNewCost("");
+    } catch (e) {
+      console.error("Error adding expense: ", e);
+    }
+  };
+
+  const removeExpense = async (id) => {
+    if (!user) return;
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'expenses', id));
+    } catch (e) {
+      console.error("Error deleting expense: ", e);
+    }
+  };
+
+  const total = expenses.reduce((sum, item) => sum + item.cost, 0);
+
+  return (
+    <div className="bg-white rounded-2xl p-6 shadow-sm border border-stone-100">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-lg font-bold text-stone-800 flex items-center gap-2">
+          <Wallet className="w-5 h-5 text-emerald-600" />
+          消費記帳
+        </h3>
+        <span className="text-2xl font-bold text-stone-800">¥{total.toLocaleString()}</span>
+      </div>
+
+      <div className="flex gap-2 mb-4">
+        <input 
+          type="text" 
+          placeholder="項目" 
+          className="flex-1 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-stone-400"
+          value={newItem}
+          onChange={(e) => setNewItem(e.target.value)}
+        />
+        <input 
+          type="number" 
+          placeholder="¥" 
+          className="w-20 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-stone-400"
+          value={newCost}
+          onChange={(e) => setNewCost(e.target.value)}
+        />
+        <button 
+          onClick={addExpense}
+          disabled={!user}
+          className="bg-stone-800 text-white p-2 rounded-lg hover:bg-stone-700 disabled:opacity-50"
+        >
+          <Plus className="w-5 h-5" />
+        </button>
+      </div>
+
+      <div className="space-y-2 max-h-60 overflow-y-auto">
+        {loading ? (
+          <div className="flex justify-center py-4 text-stone-400">
+            <Loader className="w-5 h-5 animate-spin" />
+          </div>
+        ) : expenses.length === 0 ? (
+          <div className="text-center text-stone-400 py-4 text-sm">
+            尚未新增紀錄 (資料將自動儲存)
+          </div>
+        ) : (
+          expenses.map(exp => (
+            <div key={exp.id} className="flex justify-between items-center text-sm py-2 border-b border-stone-50 last:border-0">
+              <span className="text-stone-600">{exp.item}</span>
+              <div className="flex items-center gap-3">
+                <span className="font-mono font-medium">¥{exp.cost}</span>
+                <button onClick={() => removeExpense(exp.id)} className="text-stone-300 hover:text-red-400">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+const ShoppingList = () => {
+  const [items, setItems] = useState(SHOPPING_ITEMS);
+
+  const toggleItem = (categoryIndex, itemIndex) => {
+    const newItems = [...items];
+    newItems[categoryIndex].items[itemIndex].checked = !newItems[categoryIndex].items[itemIndex].checked;
+    setItems(newItems);
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in pb-10">
+      <h2 className="text-2xl font-bold px-1">購物清單</h2>
+      <p className="text-sm text-stone-500 px-1 mb-2">已幫您標記行程中順路購買的地點</p>
+      
+      {items.map((category, catIdx) => (
+        <div key={catIdx} className="bg-white rounded-2xl p-5 shadow-sm border border-stone-100">
+          <h3 className="font-bold text-stone-800 mb-3 flex items-center gap-2">
+            {category.category.includes("3COINS") ? <Gift className="w-4 h-4 text-emerald-500" /> :
+             category.category.includes("時尚") ? <Shirt className="w-4 h-4 text-purple-500" /> : 
+             category.category.includes("彩妝") ? <Sparkles className="w-4 h-4 text-pink-500" /> :
+             category.category.includes("家電") ? <Zap className="w-4 h-4 text-yellow-500" /> : 
+             <ShoppingBag className="w-4 h-4 text-blue-500" />}
+            {category.category}
+          </h3>
+          <div className="space-y-3">
+            {category.items.map((item, itemIdx) => (
+              <div key={itemIdx} 
+                   onClick={() => toggleItem(catIdx, itemIdx)}
+                   className="flex items-start gap-3 p-2 hover:bg-stone-50 rounded-lg cursor-pointer transition-colors"
+              >
+                <div className={`mt-0.5 w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors ${item.checked ? 'bg-stone-800 border-stone-800' : 'border-stone-300 bg-white'}`}>
+                  {item.checked && <CheckSquare className="w-3.5 h-3.5 text-white" />}
+                </div>
+                <div className="flex-1">
+                  <div className={`font-medium text-sm ${item.checked ? 'text-stone-400 line-through' : 'text-stone-800'}`}>
+                    {item.name}
+                  </div>
+                  <div className="text-xs text-stone-500 mt-0.5">{item.note}</div>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className="text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded">
+                    Day {item.day}
+                  </span>
+                  <span className="text-[10px] text-pink-500 font-medium">
+                    {item.shop}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const InstallGuide = () => {
+  return (
+    <div className="bg-stone-800 text-white p-5 rounded-2xl shadow-sm border border-stone-700 mt-4">
+      <h3 className="font-bold text-lg mb-3 flex items-center gap-2">
+        <Download className="w-5 h-5 text-emerald-400" />
+        如何安裝到手機?
+      </h3>
+      <p className="text-sm text-stone-300 mb-4 leading-relaxed">
+        不需要下載 App，直接將本網頁「加入主畫面」，即可像原生 App 一樣全螢幕使用！
+      </p>
+      
+      <div className="grid grid-cols-1 gap-4">
+        {/* iOS Guide */}
+        <div className="bg-stone-700/50 p-3 rounded-lg">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="bg-white text-stone-900 text-xs font-bold px-1.5 py-0.5 rounded">iOS (iPhone)</span>
+          </div>
+          <ol className="text-xs text-stone-300 space-y-2 list-decimal list-inside">
+            <li>在 Safari 瀏覽器開啟此頁面</li>
+            <li className="flex items-center gap-1">
+              點擊底部選單的
+              <Share className="w-3 h-3 inline" />
+              <span className="font-bold text-white">分享按鈕</span>
+            </li>
+            <li>往下滑，選擇 <span className="font-bold text-white">「加入主畫面」</span></li>
+            <li>點擊右上角的「新增」即可！</li>
+          </ol>
+        </div>
+
+        {/* Android Guide */}
+        <div className="bg-stone-700/50 p-3 rounded-lg">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="bg-emerald-500 text-white text-xs font-bold px-1.5 py-0.5 rounded">Android</span>
+          </div>
+          <ol className="text-xs text-stone-300 space-y-2 list-decimal list-inside">
+            <li>在 Chrome 瀏覽器開啟此頁面</li>
+            <li className="flex items-center gap-1">
+              點擊右上角的
+              <MoreVertical className="w-3 h-3 inline" />
+              <span className="font-bold text-white">選單按鈕</span>
+            </li>
+            <li>選擇 <span className="font-bold text-white">「安裝應用程式」</span> 或 <span className="font-bold text-white">「加到主畫面」</span></li>
+            <li>確認安裝即可！</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('itinerary');
+  const [selectedDay, setSelectedDay] = useState(1);
+  const [mounted, setMounted] = useState(false);
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    setMounted(true);
+    
+    // Initialize Auth
+    const initAuth = async () => {
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+    };
+    initAuth();
+
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  if (!mounted) return null;
+
+  const currentDayData = ITINERARY.find(d => d.day === selectedDay);
+
+  return (
+    <div className="bg-stone-50 min-h-screen font-sans text-stone-800 pb-24 max-w-md mx-auto shadow-2xl overflow-hidden relative">
+      
+      {/* Header */}
+      <header className="bg-stone-900 text-white p-6 rounded-b-[2rem] shadow-lg sticky top-0 z-50">
+        <div className="flex justify-between items-center mb-2">
+          <div>
+            <h1 className="text-xl font-bold tracking-wider">Fukuoka Tabi</h1>
+            <p className="text-stone-400 text-xs tracking-widest">2026.02.19 - 02.24</p>
+          </div>
+          <div className="bg-stone-800 p-2 rounded-full">
+            <Plane className="w-5 h-5 text-stone-300" />
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="p-5">
+        
+        {/* TAB 1: ITINERARY */}
+        {activeTab === 'itinerary' && (
+          <div className="animate-fade-in">
+            {/* Day Selector */}
+            <div className="flex overflow-x-auto gap-3 pb-4 scrollbar-hide mb-2">
+              {ITINERARY.map((day) => (
+                <button
+                  key={day.day}
+                  onClick={() => setSelectedDay(day.day)}
+                  className={`flex flex-col items-center justify-center min-w-[4.5rem] h-20 rounded-2xl transition-all duration-300 border ${
+                    selectedDay === day.day 
+                      ? 'bg-stone-800 text-white shadow-md border-stone-800 scale-105' 
+                      : 'bg-white text-stone-400 border-stone-100'
+                  }`}
+                >
+                  <span className="text-xs font-bold uppercase tracking-wide">Day {day.day}</span>
+                  <span className="text-sm mt-1">{day.date.split(' ')[0]}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Weather & Day Info */}
+            <div className="flex justify-between items-center mb-6 px-1">
+              <div>
+                <h2 className="text-2xl font-bold text-stone-800">{currentDayData.title}</h2>
+                <div className="flex items-center gap-2 mt-1">
+                  <div className={`w-2 h-2 rounded-full ${
+                    currentDayData.weather === 'sunny' ? 'bg-orange-400' : 
+                    currentDayData.weather === 'rain' ? 'bg-blue-400' : 'bg-stone-400'
+                  }`}></div>
+                  <span className="text-sm text-stone-500">{currentDayData.temp}</span>
+                </div>
+              </div>
+              <WeatherIcon type={currentDayData.weather} />
+            </div>
+
+            {/* Events Timeline */}
+            <div className="pl-2">
+              {currentDayData.events.map((event, idx) => (
+                <EventCard key={idx} event={event} />
+              ))}
+            </div>
+            
+            {/* End of Day Message */}
+            <div className="text-center mt-8 mb-8">
+               <span className="text-stone-300 text-sm tracking-widest">— END OF DAY {selectedDay} —</span>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: SHOPPING */}
+        {activeTab === 'shopping' && (
+          <ShoppingList />
+        )}
+
+        {/* TAB 3: TOOLS & INFO */}
+        {activeTab === 'tools' && (
+          <div className="space-y-6 animate-fade-in">
+            <h2 className="text-2xl font-bold px-1">旅程助手</h2>
+
+            {/* Flight Card */}
+            <div className="bg-white p-5 rounded-2xl shadow-sm border border-stone-100">
+              <h3 className="text-stone-800 font-bold mb-4 flex items-center gap-2">
+                <Plane className="w-5 h-5 text-indigo-500" /> 航班資訊
+              </h3>
+              <div className="space-y-4">
+                <div className="border-l-4 border-indigo-100 pl-3">
+                  <div className="text-xs text-stone-400">去程 | {FLIGHT_INFO.outbound.date}</div>
+                  <div className="font-bold text-stone-800 text-lg">{FLIGHT_INFO.outbound.flight}</div>
+                  <div className="text-sm text-stone-600 flex justify-between mt-1">
+                    <span>{FLIGHT_INFO.outbound.dep}</span>
+                    <ChevronRight className="w-4 h-4 text-stone-300" />
+                    <span>{FLIGHT_INFO.outbound.arr}</span>
+                  </div>
+                </div>
+                <div className="border-l-4 border-indigo-100 pl-3">
+                  <div className="text-xs text-stone-400">回程 | {FLIGHT_INFO.inbound.date}</div>
+                  <div className="font-bold text-stone-800 text-lg">{FLIGHT_INFO.inbound.flight}</div>
+                  <div className="text-sm text-stone-600 flex justify-between mt-1">
+                    <span>{FLIGHT_INFO.inbound.dep}</span>
+                    <ChevronRight className="w-4 h-4 text-stone-300" />
+                    <span>{FLIGHT_INFO.inbound.arr}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Hotel Card */}
+            <div className="bg-white p-5 rounded-2xl shadow-sm border border-stone-100">
+              <h3 className="text-stone-800 font-bold mb-4 flex items-center gap-2">
+                <BedDouble className="w-5 h-5 text-orange-500" /> 住宿資訊
+              </h3>
+              <div className="mb-2">
+                <div className="font-bold text-lg">{HOTEL_INFO.name}</div>
+                <div className="text-xs text-stone-400 mb-2">{HOTEL_INFO.jpName}</div>
+                <div className="text-sm text-stone-600 bg-stone-50 p-3 rounded-lg mb-3 flex justify-between items-start">
+                  {HOTEL_INFO.address}
+                  <button onClick={() => {
+                    navigator.clipboard.writeText(HOTEL_INFO.address);
+                  }} className="text-xs text-blue-500 ml-2 whitespace-nowrap font-medium">複製</button>
+                </div>
+                <div className="flex gap-2 text-xs text-stone-500">
+                  <span className="bg-stone-100 px-2 py-1 rounded">IN {HOTEL_INFO.checkIn}</span>
+                  <span className="bg-stone-100 px-2 py-1 rounded">OUT {HOTEL_INFO.checkOut}</span>
+                </div>
+              </div>
+              <button 
+                onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(HOTEL_INFO.name)}`, '_blank')}
+                className="w-full mt-2 py-2 bg-stone-800 text-white rounded-lg text-sm font-medium hover:bg-stone-700 transition-colors"
+              >
+                開啟飯店導航
+              </button>
+            </div>
+
+            {/* Emergency & Budget */}
+            <BudgetTracker user={user} />
+
+            <div className="bg-red-50 p-5 rounded-2xl border border-red-100">
+              <h3 className="text-red-800 font-bold mb-3 flex items-center gap-2">
+                <Phone className="w-5 h-5" /> 緊急聯絡
+              </h3>
+              <ul className="text-sm text-red-700 space-y-2">
+                <li className="flex justify-between"><span>警察局</span> <span>110</span></li>
+                <li className="flex justify-between"><span>火警/救護車</span> <span>119</span></li>
+                <li className="flex justify-between"><span>駐日代表處(福岡)</span> <span>092-734-2810</span></li>
+              </ul>
+            </div>
+
+            {/* Install Guide */}
+            <InstallGuide />
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-stone-200 px-6 py-3 flex justify-around items-center z-50 max-w-md mx-auto rounded-t-3xl shadow-[0_-5px_20px_rgba(0,0,0,0.05)]">
+        <button 
+          onClick={() => setActiveTab('itinerary')}
+          className={`flex flex-col items-center gap-1 transition-colors ${activeTab === 'itinerary' ? 'text-stone-800' : 'text-stone-400'}`}
+        >
+          <CalendarDays className={`w-6 h-6 ${activeTab === 'itinerary' ? 'fill-stone-100' : ''}`} />
+          <span className="text-[10px] font-medium tracking-widest">行程</span>
+        </button>
+        
+        <button 
+          onClick={() => setActiveTab('shopping')}
+          className={`flex flex-col items-center gap-1 transition-colors ${activeTab === 'shopping' ? 'text-stone-800' : 'text-stone-400'}`}
+        >
+          <ShoppingBag className={`w-6 h-6 ${activeTab === 'shopping' ? 'fill-stone-100' : ''}`} />
+          <span className="text-[10px] font-medium tracking-widest">購物</span>
+        </button>
+
+        <button 
+          onClick={() => setActiveTab('tools')}
+          className={`flex flex-col items-center gap-1 transition-colors ${activeTab === 'tools' ? 'text-stone-800' : 'text-stone-400'}`}
+        >
+          <Info className={`w-6 h-6 ${activeTab === 'tools' ? 'fill-stone-100' : ''}`} />
+          <span className="text-[10px] font-medium tracking-widest">資訊</span>
+        </button>
+      </nav>
+    </div>
+  );
+}
